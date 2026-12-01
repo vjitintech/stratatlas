@@ -334,7 +334,7 @@ async function seedLocal(){if(localStorage.getItem('sa:seeded'))return;const now
 async function init(){try{const r=await fetch('frameworks.json');const j=await r.json();S.fw=j.fw;S.cats=j.cats}catch(e){app.innerHTML='<div class="wrap band"><div class="empty">Could not load the framework library.</div></div>';return}
  route.cur={v:'home'};
  const c=window.claude;
- if(window.SB){S.mode='sb';await SB.init(S);const ab=$('#authBtn');if(ab&&!S.signedIn){ab.hidden=false;ab.onclick=signIn}}
+ if(window.SB){S.mode='sb';await SB.init(S);const ab=$('#authBtn'),ac=$('#acctBtn');if(!S.signedIn){ab.hidden=false;ab.onclick=signIn}else{ac.hidden=false;ac.textContent=((SB.email||'?').trim().charAt(0)||'?').toUpperCase();ac.title='Signed in as '+(SB.email||'')}}
  else if(c&&c.use){const [db,user,dl]=await Promise.all([c.use('db'),c.use('user'),c.use('downloads')]);S.dl=dl;
   if(db){S.mode='db';S.db=db;S.user=user;S.uid=user?await user.id():null;S.signedIn=!!S.uid;S.isAdmin=user?!!(await user.canEdit()):false;const cw=user?await user.can('data.write'):null;S.canWrite=cw==null?true:!!cw}}
  if(S.mode==='local'){await seedLocal();let r;try{r=localStorage.getItem('sa-role')}catch(e){}S.isAdmin=r!=='member';const m=$('#mode');m.hidden=false;m.textContent='Preview mode: data is saved in this browser only. Payments are simulated.'}
