@@ -34,7 +34,7 @@ const Store={
 async function guard(fn,ok){try{await fn();if(ok)toast(ok);return true}catch(e){console.warn(e);toast(e&&e.code==='invalid_argument'?'You do not have permission to change this.':e&&e.code==='quota_exceeded'?'Storage is full - ask the admin to clear old items.':'Could not save - please try again.');return false}}
 
 /* ---------- names ---------- */
-const name=id=>(S.profiles[id]&&S.profiles[id].name)||S.names[id]||(id===S.uid?'You':'Member');
+const name=id=>!id?'StratAtlas team':(S.profiles[id]&&S.profiles[id].name)||S.names[id]||(id===S.uid?'You':'Member');
 let nameQ=new Set(),nameT;
 function want(ids){if(S.mode!=='db'||!S.user||!S.user.profiles)return;ids.forEach(i=>{if(i&&!S.names[i]&&!(S.profiles[i]&&S.profiles[i].name))nameQ.add(i)});clearTimeout(nameT);nameT=setTimeout(async()=>{const ids=[...nameQ];nameQ.clear();if(!ids.length)return;try{const ps=await S.user.profiles(ids);let ch=0;ids.forEach(i=>{const n=ps&&ps[i]&&ps[i].name;if(n){S.names[i]=n;ch=1}});if(ch)render()}catch(e){}},60)}
 

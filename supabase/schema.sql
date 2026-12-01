@@ -1,5 +1,4 @@
--- StratAtlas database schema for Supabase (Postgres)
--- Run once in the Supabase SQL editor, or apply as a migration.
+-- StratAtlas database schema (applied to Supabase project efqcnzdhhruehuqmmbzk, Mumbai)
 
 create extension if not exists pgcrypto;
 
@@ -104,6 +103,10 @@ create table if not exists public.ad_submissions (
   created_at timestamptz not null default now()
 );
 create index if not exists ads_live_idx on public.ad_submissions(status, expires_at);
+create index if not exists ads_owner_idx on public.ad_submissions(owner);
+create index if not exists blog_author_idx on public.blog(author);
+create index if not exists forum_author_idx on public.forum(author);
+create index if not exists comments_author_idx on public.comments(author);
 
 -- ---------- row level security ----------
 alter table public.profiles enable row level security;
@@ -113,44 +116,45 @@ alter table public.forum enable row level security;
 alter table public.comments enable row level security;
 alter table public.ad_submissions enable row level security;
 
--- profiles: everyone reads; each user edits their own (not is_admin); admins edit all
-drop policy if exists p_read on public.profiles;     create policy p_read on public.profiles for select using (true);
-drop policy if exists p_own on public.profiles;      create policy p_own on public.profiles for update using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
-drop policy if exists p_ins on public.profiles;      create policy p_ins on public.profiles for insert with check (id = auth.uid());
+create policy p_read on public.profiles for select using (true);
+create policy p_own on public.profiles for update using (id = (select auth.uid()) or public.is_admin()) with check (id = (select auth.uid()) or public.is_admin());
+create policy p_ins on public.profiles for insert with check (id = (select auth.uid()));
 revoke update on public.profiles from authenticated;
 grant update (name, headline, location, bio, skills, updated_at) on public.profiles to authenticated;
 revoke insert on public.profiles from authenticated;
 grant insert (id, name, headline, location, bio, skills, updated_at) on public.profiles to authenticated;
 
--- blog & jobs: everyone reads, admins write
-drop policy if exists b_read on public.blog;  create policy b_read on public.blog for select using (true);
-drop policy if exists b_adm on public.blog;   create policy b_adm on public.blog for all using (public.is_admin()) with check (public.is_admin());
-drop policy if exists j_read on public.jobs;  create policy j_read on public.jobs for select using (true);
-drop policy if exists j_adm on public.jobs;   create policy j_adm on public.jobs for all using (public.is_admin()) with check (public.is_admin());
+create policy b_read on public.blog for select using (true);
+create policy b_ins on public.blog for insert with check (public.is_admin());
+create policy b_upd on public.blog for update using (public.is_admin()) with check (public.is_admin());
+create policy b_del on public.blog for delete using (public.is_admin());
+create policy j_read on public.jobs for select using (true);
+create policy j_ins on public.jobs for insert with check (public.is_admin());
+create policy j_upd on public.jobs for update using (public.is_admin()) with check (public.is_admin());
+create policy j_del on public.jobs for delete using (public.is_admin());
 
--- forum: everyone reads, signed-in users post, authors delete own, admins moderate
-drop policy if exists f_read on public.forum;  create policy f_read on public.forum for select using (true);
-drop policy if exists f_ins on public.forum;   create policy f_ins on public.forum for insert to authenticated with check (author = auth.uid() and pinned = false and locked = false);
-drop policy if exists f_upd on public.forum;   create policy f_upd on public.forum for update using (public.is_admin()) with check (public.is_admin());
-drop policy if exists f_del on public.forum;   create policy f_del on public.forum for delete using (author = auth.uid() or public.is_admin());
+create policy f_read on public.forum for select using (true);
+create policy f_ins on public.forum for insert to authenticated with check (author = (select auth.uid()) and pinned = false and locked = false);
+create policy f_upd on public.forum for update using (public.is_admin()) with check (public.is_admin());
+create policy f_del on public.forum for delete using (author = (select auth.uid()) or public.is_admin());
 
-drop policy if exists c_read on public.comments; create policy c_read on public.comments for select using (true);
-drop policy if exists c_ins on public.comments;  create policy c_ins on public.comments for insert to authenticated
-  with check (author = auth.uid() and not exists (select 1 from public.forum f where f.id = thread_id and f.locked));
-drop policy if exists c_del on public.comments;  create policy c_del on public.comments for delete using (author = auth.uid() or public.is_admin());
+create policy c_read on public.comments for select using (true);
+create policy c_ins on public.comments for insert to authenticated
+  with check (author = (select auth.uid()) and not exists (select 1 from public.forum f where f.id = thread_id and f.locked));
+create policy c_del on public.comments for delete using (author = (select auth.uid()) or public.is_admin());
 
--- ads: the public sees live published ads; owners see their own; admins see and change everything.
--- Rows are created and marked paid only by the server (service role) after Razorpay confirms payment.
-drop policy if exists a_live on public.ad_submissions;  create policy a_live on public.ad_submissions for select using (status = 'published' and expires_at > now());
-drop policy if exists a_own on public.ad_submissions;   create policy a_own on public.ad_submissions for select using (owner = auth.uid());
-drop policy if exists a_adm on public.ad_submissions;   create policy a_adm on public.ad_submissions for all using (public.is_admin()) with check (public.is_admin());
-drop policy if exists a_fill on public.ad_submissions;  create policy a_fill on public.ad_submissions for update
-  using (owner = auth.uid() and status = 'paid') with check (owner = auth.uid() and status = 'pending');
+-- ads: public sees live ads; owners see their own; admins see all. Rows are created and marked paid
+-- only by the server (service role) after Razorpay confirms payment.
+create policy a_read on public.ad_submissions for select using (
+  (status = 'published' and expires_at > now()) or owner = (select auth.uid()) or public.is_admin());
+create policy a_upd on public.ad_submissions for update
+  using ((owner = (select auth.uid()) and status = 'paid') or public.is_admin())
+  with check ((owner = (select auth.uid()) and status = 'pending') or public.is_admin());
+create policy a_del on public.ad_submissions for delete using (public.is_admin());
 revoke insert, update, delete on public.ad_submissions from anon;
+revoke insert on public.ad_submissions from authenticated;
 revoke update on public.ad_submissions from authenticated;
-grant update (fields, status, submitted_at) on public.ad_submissions to authenticated;
--- admins update through the same grant plus these columns
-grant update (published_at, expires_at, reason) on public.ad_submissions to authenticated;
+grant update (fields, status, submitted_at, published_at, expires_at, reason) on public.ad_submissions to authenticated;
 
 -- ---------- realtime ----------
 do $$ begin
@@ -159,6 +163,7 @@ do $$ begin
   begin alter publication supabase_realtime add table public.forum; exception when others then null; end;
   begin alter publication supabase_realtime add table public.comments; exception when others then null; end;
   begin alter publication supabase_realtime add table public.ad_submissions; exception when others then null; end;
+  begin alter publication supabase_realtime add table public.profiles; exception when others then null; end;
 end $$;
 
 -- ---------- 72-hour expiry ----------
@@ -168,5 +173,16 @@ language sql security definer set search_path = public as $$
   where status = 'published' and expires_at <= now();
 $$;
 create extension if not exists pg_cron;
-select cron.unschedule('stratatlas-expire-ads') where exists (select 1 from cron.job where jobname = 'stratatlas-expire-ads');
-select cron.schedule('stratatlas-expire-ads', '*/10 * * * *', 'select public.expire_ads()');
+
+-- ---------- hardening: keep helper functions out of the public API ----------
+create schema if not exists private;
+grant usage on schema private to anon, authenticated;
+alter function public.is_admin() set schema private;
+grant execute on function private.is_admin() to anon, authenticated;
+alter function public.handle_new_user() set schema private;
+alter function public.bump_thread() set schema private;
+alter function public.expire_ads() set schema private;
+revoke execute on function private.handle_new_user() from public, anon, authenticated;
+revoke execute on function private.bump_thread() from public, anon, authenticated;
+revoke execute on function private.expire_ads() from public, anon, authenticated;
+select cron.schedule('stratatlas-expire-ads', '*/10 * * * *', 'select private.expire_ads()');
