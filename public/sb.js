@@ -3,7 +3,7 @@
 (function(){
 const C=window.STRAT_CONFIG||{};
 if(!/^https:\/\//.test(C.supabaseUrl||'')||!C.supabaseAnonKey||/HERE/.test(C.supabaseAnonKey)||!window.supabase){console.warn('Supabase not configured');return}
-const sb=window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true}});
+const sb=window.supabase.createClient(C.supabaseUrl,C.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
 const ms=t=>t?new Date(t).getTime():0, iso=v=>v?new Date(v).toISOString():null;
 
 /* row <-> app object mappers */
@@ -23,9 +23,9 @@ const adFrom=r=>({id:r.id,owner:r.owner,plan:r.plan,amount:r.amount,txn:r.razorp
 const SB={sb,uid:null,isAdmin:false,
  async init(S){const {data}=await sb.auth.getSession();const u=data.session&&data.session.user;this.uid=u?u.id:null;this.email=u?u.email:'';
   if(this.uid){const {data:p}=await sb.from('profiles').select('is_admin').eq('id',this.uid).maybeSingle();this.isAdmin=!!(p&&p.is_admin)}
-  sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_IN'||ev==='SIGNED_OUT')setTimeout(()=>location.reload(),50)});
+  sb.auth.onAuthStateChange((ev,session)=>{const id=session&&session.user?session.user.id:null;if(id!==this.uid)setTimeout(()=>{if(/access_token|error_description/.test(location.hash))history.replaceState(null,'',location.pathname);location.reload()},50)});
   S.uid=this.uid;S.signedIn=!!this.uid;S.isAdmin=this.isAdmin;S.canWrite=!!this.uid},
- async sendCode(email){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});if(error)throw error},
+ async sendCode(email){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin+'/'}});if(error)throw error},
  async verifyCode(email,token){const {error}=await sb.auth.verifyOtp({email,token,type:'email'});if(error)throw error},
  async signOut(){await sb.auth.signOut()},
 
