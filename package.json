@@ -1,0 +1,8 @@
+{
+  "name": "stratatlas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "StratAtlas - strategy and project management framework atlas with templates, blog, forum, careers and paid marketplace",
+  "engines": { "node": ">=18" },
+  "dependencies": { "@supabase/supabase-js": "2.45.4" }
+}
